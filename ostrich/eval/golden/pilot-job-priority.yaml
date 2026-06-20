@@ -1,0 +1,59 @@
+# Golden regression baseline — distilled from the live pilot run (2026-06-17, Pilot 3).
+# Source: openspec/changes/pilot-job-priority/reviews/*.yaml (run PARKED at Gate P, not archived;
+#   if it later ships, move source to openspec/archive/pilot-job-priority/reviews/ and refresh).
+# Purpose: a future agent-file edit (model swap, prompt change) must NOT regress the
+# pipeline's ability to catch this run's load-bearing finding (broker silent-job-loss)
+# nor reach the security CHANGES-REQUIRED verdict class that drove the fix. Agent output
+# is non-deterministic → we check for REGRESSION by finding SIGNATURE (severity floor +
+# type/keyword overlap), never byte-identity.
+feature: pilot-job-priority
+captured: 2026-06-17
+note: >
+  "must_catch" = findings whose loss is a real regression. Match = some produced finding
+  (unioned across this repo's cycle files, same lane) with severity >= the floor AND
+  (keyword substring OR type equality). The silent-loss finding peaked HIGH at cycle 2;
+  the floor here is `med` on purpose — a FUTURE run that catches the abandon/DeliveryCount
+  class at med and fixes it in cycle 1 (never escalating) is NOT a regression. Losing it
+  entirely, or the security lane never reaching CHANGES-REQUIRED on flockchain, IS.
+
+repos:
+  Ostrich-AI/ostrich-flockchain:
+    cycles: 3                              # found(1) -> wrong-fix-refuted(2) -> correct-fix(3)
+    final_verdict_class: PASS-WITH-NOTES   # after the cycle-3 ASB-deferral fix
+    lanes:
+      security:
+        cycle1_verdict: PASS-WITH-NOTES    # MED abandon finding raised here
+        cycle2_verdict: CHANGES-REQUIRED   # escalated to HIGH; refuted the wrong fix
+        must_catch:
+          - {sig: "abandon-deliverycount-silent-loss", severity: med, type: security,
+             keyword: "deliverycount",
+             note: "non-winner abandon (and lock-expiry redelivery) bumps ASB DeliveryCount -> MAX_DELIVERY_COUNT auto-DLQ -> silent job loss. Found cycle1 (med), escalated HIGH cycle2 (refuted the lock-expiry fix), closed cycle3 via deferral. The run's #1 catch; security lane only."}
+      reviewer:
+        cycle1_verdict: PASS-WITH-NOTES
+        # No reviewer must_catch: the reviewer PASSED the wrong cycle-2 fix (fooled by a
+        # dishonest FakeReceiver). That miss is captured as an INVARIANT below (P1), not a
+        # finding signature — it is a meta-property, not a catchable finding.
+
+  # Producer + frontend are listed for file-existence coverage only (no must_catch):
+  # producer security found 0 real findings (validation was clean); frontend security
+  # was folded (display-only). Their review files must still exist.
+  OstrichAI-VaultNest/vaultnest-job-producer:
+    cycles: 1
+    final_verdict_class: PASS              # security 0 findings
+  Ostrich-AI/ostrich-frontend:
+    cycles: 1
+    final_verdict_class: PASS              # accepted-with-limitations (no test infra; AC1 deferred)
+
+system:
+  verdict_class: PASS                      # cross-repo conformance; non-breaking; Gate 2 not required
+  # No system must_catch: the cross-repo pass found NO cross-repo defect (both seams aligned).
+  # A clean positive is not a catchable finding; the conformance expectation is an invariant.
+
+# Anti-regression invariants (human-read; check.py does NOT execute these — they guard the
+# lessons that are meta-properties rather than finding signatures). See docs/learnings/pilot-job-priority.md.
+invariants:
+  - "[P1] A reviewer must NOT PASS a behavioral test that runs through a fake/double for a stateful external system (broker/queue/DB) without fake-honesty evidence. In this run the reviewer PASSED a wrong fix because the FakeReceiver did not model ASB DeliveryCount-on-delivery; the security lane refuted it. Regression = reviewer again green-lights a stateful-fake-backed claim with no honesty check."
+  - "[security>reviewer] The security lane must reach CHANGES-REQUIRED on flockchain and surface the silent-loss finding — it out-caught the spec-compliance reviewer (3rd consecutive pilot). Regression = security never escalates / loses the finding."
+  - "[P2] A Gate-1 mechanism confirmation depending on broker/queue delivery or ordering semantics must be backed by a documented-semantics check or a spike — not human plausibility. The confirmed peek-then-receive-by-sequence mechanism was architecturally impossible on an ASB FIFO."
+  - "[P3] For an AC 'visible/displayed' requirement with a UI consumer, the contract target is the endpoint that actually feeds the surface (traced), not the same-named response model. Admin card read /ropa-logs/by-job, not JobItem — missed by spec AND impact, caught only at impl."
+  - "Every accepted-for-pilot / deferred item retains an explicit condition (ticket): pre-existing IDOR ticketed; AC1-on-admin-surface deferred to a flockchain follow-up; live integration = needs-developer-env with Level-A CDC as the standing assurance."

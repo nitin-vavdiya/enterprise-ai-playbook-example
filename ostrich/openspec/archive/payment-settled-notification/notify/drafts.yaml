@@ -1,0 +1,30 @@
+# Step 10.8 notification drafts (2026-06-11) — pre-approved at GATE P, posted at 11.5.
+# ALL manual_notify: every docs/TEAMS.md row carries @TODO-* handles; no repo has CODEOWNERS.
+# Markers (idempotency): pipeline-notify: payment-settled-notification/<marker>
+feature: payment-settled-notification
+phase: draft
+drafts:
+  - {marker: devops-helm-values, team: DevOps, target: "gitops PR (merge 2)",
+     summary: "dev-only NOTIFICATION_SERVICE_BASE_URL added (ostrich-payments-values.yaml:143); ArgoCD must sync gitops BEFORE payments image (merge 3) or settle-notify is runtime no-op (fail-loud 503 + redelivery recovers); stage/prod promotion = deliberate follow-up, don't cherry-pick"}
+  - {marker: dba-migration, team: DBA, target: "notification PR (merge 1)",
+     summary: "alembic b4c8d2e6f0a1 (pg_migrations/, non-standard dir): nullable notifications.user_id VARCHAR(100), expand-only, downgrade included (drop_column); rolling-deploy safe; no backfill"}
+  - {marker: acl-public-inapp-create, team: ACL/Security, target: "notification PR (merge 1)",
+     summary: "QR2: anonymous public Kong tier now accepts channel=in_app + user_id → phishing vector. ACCEPTED dev-pilot ONLY; pre-prod remediation ticket = acceptance condition (promotion blocker). Shipped mitigations: 16KiB context cap, user_id≤100. New protected GET reuses custom-jwt-auth prefix (no new route)."}
+  - {marker: acl-kong-header-trust, team: ACL/Security, target: "gitops PR (merge 2)",
+     summary: "Gate#2 blocker-candidate: NO declarative strip/inject of client X-User-Id on protected routes; CORS allowlists it (cors-plugin.yaml:31). Need confirmation from Kong image repo (custom-jwt-auth source) + ostrich-user /validate/user that header is stripped+injected from JWT. Both new identity guards rest on this."}
+  - {marker: acl-payments-header-identity, team: ACL/Security, target: "payments PR (merge 3)",
+     summary: "create-intent now reconciles body user_id vs Kong X-User-Id (403 on mismatch OR header-absent, e47452b); buyer id kept out of INFO logs (769c0c9). Tracking pointer to kong-header-trust item."}
+  - {marker: infra-new-env-var, team: Infra, target: "payments PR (merge 3)",
+     summary: "NOTIFICATION_SERVICE_BASE_URL (default '' — pods boot, runtime fail-loud when unset) + NOTIFICATION_HTTP_TIMEOUT_SECONDS (5.0) in settings + .env.example; dev gitops wired; stage/prod values needed at promotion. Internal cluster URL, not a secret."}
+  - {marker: breaking-create-intent, team: "Platform (breaking fallback — no CODEOWNERS anywhere)", target: "payments PR (merge 3)",
+     summary: "BREAKING (later, not this merge): create-intent user_id REQUIRED → 422 ships as separate Gate#2-gated CONTRACT PR. This merge = compatible EXPAND. Frontend adversarially confirmed NON-consumer; zero estate consumers. External callers must speak up before Gate#2. Rollback = revert enforcement."}
+manual_notify:
+  - {team: DevOps, reason: "@TODO-devops", channel: "dev ArgoCD deploy-window owner"}
+  - {team: DBA, reason: "@TODO-dba", channel: "DB owner review of b4c8d2e6f0a1"}
+  - {team: ACL/Security, reason: "@TODO-security", channel: "QR2 pre-prod ticket + Kong strip/inject confirmation (Gate#2 inputs)"}
+  - {team: Infra, reason: "@TODO-infra", channel: "stage/prod values promotion tracking"}
+  - {team: Platform, reason: "@TODO-platform + no CODEOWNERS", channel: "broadcast future 422 enforcement to external create-intent callers pre-Gate#2"}
+notes:
+  - "Full draft bodies live in the notify agent transcript; markers + evidence summarized here. Bodies regenerated verbatim at 11.5 post phase from these markers + evidence (idempotent)."
+  - "No drafts for NO-PR repos (frontend/model-orch/flockchain/datathon) — no PR target, no trigger fires on empty diffs."
+  - "'New external API dependency' row does not fire — payments→notification is internal cluster call."

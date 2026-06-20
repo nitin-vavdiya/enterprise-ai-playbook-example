@@ -1,0 +1,14 @@
+ticket: PILOT-1
+verdict: REFINE
+scores: {completeness: 4, clarity: 4, scope_bound: 3, knowledge: 2, risk: 3, testability: 4}
+size: M
+risk_flags: [none]
+questions:
+  - "SERVICES.md marks the ostrich-payments → ostrich-notification edge as [todo]/unmapped. What is the intended inter-service trigger mechanism — direct REST call from payments to notification, a Celery/AMQP task, a domain event, or a webhook? This determines which repos are in scope and the contract shape that must be specced before code generation."
+  - "The notification consumers list in SERVICES.md is [todo]. Does ostrich-notification already expose a GET /notifications endpoint today, or does that endpoint also need to be created as part of this ticket? If it already exists, what is its authentication model and response schema?"
+  - "scope_bound: the ticket spans at minimum two services (ostrich-payments as the trigger source, ostrich-notification as the destination). Are both repos in scope for this delivery, or is one side already implemented and only one side needs work?"
+reason: "Knowledge gap on the payments→notification inter-service contract edge is [todo]/unmapped in SERVICES.md — the trigger mechanism, endpoint existence, and multi-repo scope boundary must be confirmed before automated spec-driven delivery can proceed."
+# pipeline metadata (orchestrator)
+ticket_text: "When a payment settles (status=SETTLED in ostrich-payments), send an in-app notification to the buyer. AC: notification row created within 30s; visible in GET /notifications; covered by integration test."
+slug: payment-settled-notification
+triaged_at: 2026-06-10

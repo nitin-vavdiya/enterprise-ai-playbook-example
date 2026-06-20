@@ -1,0 +1,35 @@
+ticket: PILOT-1
+status: folded
+refined_summary: >
+  When a payment settles (verified Stripe payment_intent.succeeded webhook in
+  ostrich-payments — no SETTLED status exists in code today), create an in-app
+  notification for the buyer in ostrich-notification (new in_app channel +
+  buyer-user linkage) and expose it via a new Kong-authenticated GET
+  /notifications endpoint scoped to the calling user. Both repos change plus
+  the create-intent caller (buyer user_id becomes required); the trigger path
+  payments→notification is built from scratch.
+acceptance_criteria:
+  - "Verified Stripe payment_intent.succeeded webhook for a payment results in exactly one notification row (channel=in_app) linked to the buyer's user_id (from Stripe metadata), created within 30s of webhook receipt"
+  - "Duplicate webhook delivery for the same payment does NOT create a second notification (idempotent; payments persists only the minimal state idempotency requires)"
+  - "POST /payments/create-intent rejects requests missing the now-required buyer user_id; accepted requests carry user_id into Stripe PaymentIntent metadata"
+  - "GET /notifications returns only the calling user's in-app notifications, identified via Kong-forwarded identity header; other users' notifications are excluded"
+  - "Requests to GET /notifications without a valid Kong-forwarded identity are rejected"
+  - "Integration test covers webhook-received → row-created → visible-in-GET end to end"
+  - "SERVICES.md payments→notification edge updated from [todo] to verified, contract recorded in contracts/Ostrich-AI/ in the same change"
+clarifications:
+  - {q: "Does GET /notifications already exist?", a: "No — only POST /public/notifications exists (notification_controller.py:19); GET must be created", source: ticket}
+  - {q: "Are both repos in scope?", a: "Yes — and additionally the settle trigger itself must be built: payments webhook currently discards events (payments_controller.py:34-42)", source: ticket}
+  - {q: "Inter-service trigger mechanism?", a: "Unmapped in SERVICES.md; design decision for propose. Inputs: payments has no messaging deps today; notification exposes REST POST and runs Azure Service Bus internally (not Celery)", source: ticket}
+  - {q: "What does 'settled' mean given no payment records persist?", a: "'Settled' = verified Stripe payment_intent.succeeded webhook; payments persists ONLY what idempotency (exactly-once notification) requires — no full payments data model", source: human}
+  - {q: "How is the buyer identified? No PaymentIntent↔user link exists today", a: "Buyer user_id becomes REQUIRED on POST /payments/create-intent, carried in Stripe metadata; this is a contract change — caller side (likely ostrich-frontend) joins affected.yaml, consumers traced at spec step", source: human}
+  - {q: "GET /notifications auth/scoping model? FE rendering in scope?", a: "Kong-authenticated, scoped to calling user via Kong-forwarded identity header (pattern to be confirmed against ostrich-user at spec step); FE rendering OUT of PILOT-1 scope — the API contract is the deliverable", source: human}
+assumptions:
+  - "No read/unread tracking in PILOT-1 (ticket does not ask; YAGNI)"
+  - "In-app only — no email is sent for this event"
+  - "30s SLA measured from webhook receipt at payments, not from Stripe-side settlement"
+out_of_scope:
+  - "Frontend notification UI / polling"
+  - "Read/unread state, pagination beyond a sane default, notification preferences"
+  - "Other payment statuses (failed/refunded) and other notification channels (sms/push/whatsapp)"
+  - "A general payments domain model beyond idempotent settle handling"
+capability_hint: "capabilities/ostrich/notifications (provider: Ostrich-AI/ostrich-notification) — trigger side: capabilities/ostrich/payments; cross-repo, single org; create-intent contract change pulls its caller into affected.yaml"

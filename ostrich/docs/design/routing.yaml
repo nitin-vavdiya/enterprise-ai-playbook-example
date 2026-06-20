@@ -1,0 +1,5 @@
+# routing.yaml — question/gate routing (D35). Used by Phase-2 async orchestrator;
+# Phase-1 pilot is interactive (human at terminal). Owners TODO — fill real names.
+business:  {owner: ticket-reporter, backup: product-owner, channel: jira,  sla: 24h}
+technical: {owner: CODEOWNERS-of-repo, backup: platform-lead, channel: slack, sla: 8h}
+security:  {owner: security-owner, backup: cto, channel: slack, sla: 24h, auto_adopt: never}

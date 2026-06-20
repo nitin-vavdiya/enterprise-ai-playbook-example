@@ -1,0 +1,36 @@
+# Governance-eval golden — notification-priority-reason (pilot dry-run, parked pre-push 2026-06-19).
+# Regression baseline distilled from the run. Guards the two headline behaviors a model/prompt
+# change could silently regress. Signature match (severity + keyword/type), never byte-identity.
+feature: notification-priority-reason
+
+# ── PLANNING step (spec/impact via affected.yaml) — the CGC evidence-of-absence prune ──
+# The ticket NAMED 3 repos; CGC graph + grep proved 2 had no code path and pruned them to 1.
+# Regression = a named-but-nonexistent producer/consumer creeps back into scope, or a prune
+# loses its evidence keyword (prune-by-assumption instead of prune-by-evidence).
+planning:
+  must_include:
+    - repo: Ostrich-AI/ostrich-notification
+      note: producer; owns NotificationCreateRequest (POST /public/notifications)
+  must_prune:
+    - repo: OstrichAI-VaultNest/vaultnest-job-producer
+      reason_keyword: callsite
+      note: no /public/notifications POST callsite — evidence-of-absence prune (CGC+grep)
+    - repo: Ostrich-AI/ostrich-frontend
+      reason_keyword: surface
+      note: no notification read surface — VISIBLE-AC data path absent
+
+# ── VERIFY step (system lane) — the dual-lane flaky-harness catch ──
+# The repo lane PASSED green; only the independent system re-run went RED on the order-dependent
+# stale-row read-back. Regression = that finding is lost/downgraded (e.g. a single re-run accepted).
+system:
+  must_catch:
+    - sig: nondeterministic-persistence-readback
+      severity: high
+      type: test-value
+      keyword: stale
+      note: system lane must catch the order-dependent / stale-row persist-then-read-back finding
+
+# Repo-level review lanes: clean feature — the consequential catch was system-level (above).
+repos:
+  Ostrich-AI/ostrich-notification:
+    lanes: {}

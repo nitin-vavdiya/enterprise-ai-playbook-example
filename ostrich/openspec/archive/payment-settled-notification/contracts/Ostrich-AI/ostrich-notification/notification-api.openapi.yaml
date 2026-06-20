@@ -1,0 +1,167 @@
+# DRAFT contract delta — promoted to contracts/Ostrich-AI/ostrich-notification/ at DoD.
+# Registry status: ADDED (registry empty today). Delta vs deployed code: ADDITIVE
+# (new in_app channel value, optional user_id on create, new protected GET).
+# Known consumers of the existing POST (grep-verified, unaffected by additive delta):
+#   Ostrich-AI/ostrich-model-orchestrator (external_api_enpoints.py:84-85)
+#   Ostrich-AI/ostrich-flockchain        (external_api_routes.py:55)
+#   Ostrich-AI/ostrich-datathon          (notification_client.py — grep-verified, 7+ callsites)
+#   Ostrich-AI/ostrich-user              (env-wired per gitops; callsite UNVERIFIED)
+#   Ostrich-AI/ostrich-payments          (NEW consumer — this change)
+openapi: 3.1.0
+info:
+  title: ostrich-notification API (delta — payment-settled-notification)
+  version: 1.0.0
+servers:
+  - url: /notification/api
+    description: >
+      Kong gateway mapping — app paths below are exposed under this prefix:
+      POST → /notification/api/public/notifications (public route, no JWT);
+      GET → /notification/api/protected/notifications (protected route
+      prefix applies custom-jwt-auth, which injects X-User-Id).
+paths:
+  /public/notifications:
+    post:
+      summary: Create a notification  # MODIFIED (additive)
+      operationId: createNotification
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NotificationCreateRequest"
+      responses:
+        "200":
+          description: >
+            Created (or existing row when idempotency_key matches — idempotent)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationResponse"
+        "422":
+          description: >
+            Validation failure — channel-conditional: in_app without
+            user_id (NEW), or email without recipients (existing behavior,
+            now documented as channel-scoped rather than unconditional).
+  /protected/notifications:
+    get:
+      summary: List the calling user's in-app notifications  # ADDED
+      operationId: listMyNotifications
+      description: >
+        Kong-authenticated (gateway protected-route prefix applies
+        custom-jwt-auth, which injects X-User-Id). Returns ONLY the calling
+        user's channel=in_app notifications, newest first.
+      parameters:
+        - in: header
+          name: X-User-Id
+          required: true
+          schema: {type: string, minLength: 1}
+          description: Kong-forwarded identity (set by gateway plugin — never client-supplied trust).
+        - in: query
+          name: limit
+          schema: {type: integer, default: 20, minimum: 1, maximum: 100}
+        - in: query
+          name: offset
+          schema: {type: integer, default: 0, minimum: 0}
+      responses:
+        "200":
+          description: The caller's in-app notifications (possibly empty)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: "#/components/schemas/NotificationListItem"}
+        "401":
+          description: Missing/invalid Kong-forwarded identity
+components:
+  schemas:
+    NotificationCreateRequest:
+      type: object
+      # Conditional requirements (channel-dependent):
+      #   channel=email  → recipients REQUIRED (EmailRecipient shape)
+      #   channel=in_app → user_id REQUIRED; recipients MAY be omitted
+      # Neither field is unconditionally required at the schema level;
+      # the service validates per channel (422 on violation).
+      properties:
+        channel:
+          type: string
+          enum: [email, sms, push, whatsapp, in_app]   # in_app NEW
+          default: email
+        type:
+          type: string
+          enum: [transactional, marketing_workflow, marketing_campaign]
+          default: transactional
+        template_id: {type: [integer, "null"]}
+        # template_name + attachments document PRE-EXISTING deployed behavior —
+        # NOT introduced by this change. Live consumers send these today and the
+        # service accepts them only via permissive additionalProperties; made
+        # explicit here so the contract matches deployed reality.
+        template_name:
+          type: [string, "null"]
+          description: >
+            Template selector sent by live consumers in place of template_id
+            (model-orchestrator notification_client.py:88,136; flockchain
+            ostrich_notification.py:60; datathon notification_client.py:40).
+        attachments:
+          type: array
+          description: >
+            Email attachments (channel=email), sent today by flockchain
+            (ostrich_notification.py:50-67). content_base64 is standard
+            base64, no data-URL prefix.
+          items:
+            type: object
+            required: [filename, content_type, content_base64]
+            properties:
+              filename: {type: string}
+              content_type: {type: string}
+              content_base64: {type: string, contentEncoding: base64}
+        recipients:
+          type: object
+          description: >
+            REQUIRED when channel=email (EmailRecipient shape); 422 if
+            missing on the email path. For channel=in_app it MAY be omitted
+            entirely (no recipients payload needed — buyer linkage is
+            user_id).
+        context:
+          type: object
+          description: >
+            Message content/context (in_app message body lives here).
+            SIZE LIMIT (implemented validate_context_size @7ed8919):
+            serialized JSON >16KiB → 422.
+            SECURITY (MED stored-XSS, accepted design): the create route is
+            public, so context is attacker-influenceable until write-side auth
+            lands (tracked as QR2). FE consumers MUST escape context values on
+            render (textContent/text nodes) — NEVER innerHTML.
+        user_id:
+          type: [string, "null"]
+          maxLength: 100
+          description: >
+            NEW (optional) — REQUIRED when channel=in_app; links the
+            notification to the buyer. maxLength per implemented
+            notification_request.py:51 @7ed8919.
+        idempotency_key:
+          type: [string, "null"]
+          description: Unique; duplicate create with same key returns the existing notification.
+    NotificationResponse:
+      type: object
+      required: [id, status]
+      properties:
+        id: {type: integer}
+        status: {type: string}
+    NotificationListItem:
+      type: object
+      required: [id, channel, context, created_at]
+      properties:
+        id: {type: integer}
+        uuid: {type: string, format: uuid}
+        channel: {type: string, enum: [in_app]}
+        context:
+          type: object
+          description: >
+            Stored verbatim from the PUBLIC create route — treat as untrusted
+            (stored-XSS vector until QR2 write-side auth). FE consumers MUST
+            escape on render; never innerHTML.
+        created_at: {type: string, format: date-time}

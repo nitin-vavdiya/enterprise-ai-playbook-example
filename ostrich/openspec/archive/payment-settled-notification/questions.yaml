@@ -1,0 +1,151 @@
+feature: payment-settled-notification
+questions:
+  - id: Q1
+    raised_by: brainstorm-agent
+    q: >
+      Ticket says "status=SETTLED in ostrich-payments" but payments persists no
+      payment records; Stripe webhook discards events. What does "settles" mean?
+    answer: >
+      "Settled" = verified Stripe payment_intent.succeeded webhook. Persist in
+      payments ONLY what idempotency requires (exactly-once notification) — no
+      full payments data model.
+    answered_by: user
+    answered_at: 2026-06-10
+    status: folded
+  # ── spec-agent (step 3) entries below — D35 fields, no safe default;
+  #    both folded at Gate#1 (2026-06-10) on their proposed defaults ──
+  - id: QS1
+    raised_by: spec-agent
+    source: design.md#1-approach / affected.yaml repos[ostrich-payments]
+    question: >
+      The brief's payments facts (Stripe, payment_intent.succeeded, webhook
+      discards events, no persistence) were verified on the LOCAL main
+      checkout — a fresh scaffold. The qa branch (repos-manifest
+      base_branch for payments feature work) is a full billing service:
+      webhook_controller.py + webhook_events table exist, providers are
+      Razorpay-based with NO Stripe dependency found (a
+      remove_stripe_provider plan exists in-repo), though create-intent has
+      the same request schema (no user_id) on both branches. Which baseline
+      does PILOT-1 build on, and which provider event constitutes "settled"?
+    why_blocked: >
+      No safe default — the two baselines imply materially different settle
+      handlers (Stripe scaffold handler vs extending qa's existing
+      Razorpay webhook/webhook_events machinery), and AC1 names a Stripe
+      event that may not exist on the qa baseline. Branching from qa per
+      manifest while implementing the brief's Stripe handler would conflict.
+    proposed_default: >
+      Branch from qa per repos-manifest; implement settle handling
+      provider-agnostically on qa's existing webhook + webhook_events
+      machinery (reuse it as the idempotency store), treating the brief's
+      "Stripe payment_intent.succeeded" as the provider payment-success
+      event (Razorpay equivalent on qa). Re-verify payments code facts on
+      the qa baseline at branch step before implementation.
+    owner_type: technical
+    blocking: gate1
+    answer: >
+      Accepted proposed_default (Gate#1): build on qa per repos-manifest;
+      implement settle handling provider-agnostically on qa's existing
+      webhook + webhook_events machinery (reuse it as the idempotency
+      store); "settled" = the provider payment-success event (Razorpay
+      equivalent on qa) — the brief's Stripe payment_intent.succeeded maps
+      to it. Re-verify payments code facts on the qa baseline at branch
+      step before implementation (tasks 3.0 / payments seed task 0 stay as
+      the mechanism).
+    answered_by: user
+    answered_at: 2026-06-10
+    status: folded
+  - id: QS2
+    raised_by: spec-agent
+    source: affected.yaml repos[ostrich-frontend] / brief clarification Q2
+    question: >
+      The brief requires the create-intent caller to send the now-required
+      user_id and names ostrich-frontend as the likely caller — but a
+      workspace-wide grep found NO create-intent callsite in any repo
+      (frontend consumes other payments endpoints: checkout-session,
+      pay-dues, billing-history). Who actually calls create-intent — is the
+      frontend repo correctly in scope, is the endpoint consumed by an
+      external/unindexed client, or is it currently unconsumed?
+    why_blocked: >
+      No safe default — keeping frontend in scope may waste a branch on a
+      repo with nothing to change, while dropping it risks shipping a
+      breaking required-field change against an unidentified live caller
+      (prod break). Scope membership is exactly the Gate#1 decision.
+    proposed_default: >
+      Keep Ostrich-AI/ostrich-frontend in affected.yaml as confidence: low
+      (task 4.1 = locate-or-confirm the call flow); if Gate#1 confirms
+      create-intent is unconsumed, prune the repo and record the finding in
+      SERVICES.md. Breaking flag stays either way (Gate#2 covers the
+      unknown-caller risk).
+    owner_type: business
+    blocking: gate1
+    answer: >
+      Accepted proposed_default (Gate#1): Ostrich-AI/ostrich-frontend STAYS
+      in affected.yaml as confidence: low with the locate-or-confirm task
+      (frontend 4.1); if the task confirms create-intent is unconsumed,
+      prune the repo and record the finding in SERVICES.md. The breaking
+      flag and Gate#2 stay either way (Gate#2 covers the unknown-caller
+      risk); the task-4.1 outcome — caller confirmed updated or endpoint
+      confirmed unconsumed — is the Gate#2 precondition.
+    answered_by: user
+    answered_at: 2026-06-10
+    status: folded
+  - id: QR1
+    raised_by: executor-agent (ostrich-notification, IMPL wave 1)
+    source: tests/conftest.py:11-23 (real asyncpg engine) + .env absent + no local Postgres
+    question: >
+      ostrich-notification's existing suite is DB-backed; phase-1 exit bar
+      (full suite green) unreachable without a test database. Provision one,
+      or sanction dependency-override (no-DB) tests with the existing suite
+      left red?
+    proposed_default: >
+      Throwaway local Docker Postgres + test-only env vars (no .env file —
+      guard-protected); existing DB-backed suite runs as designed.
+    answer: >
+      Throwaway Docker Postgres approved. Orchestrator provisioned container
+      psn-notif-test-pg (postgres:16, localhost:5433, throwaway creds
+      notif_test/notif_test_local/db notif_test — local-only, NOT secrets).
+      Env passed via command-line vars, no .env written (D21 untouched).
+      Container is run-scoped; removed at cleanup 13.5.
+    answered_by: user
+    answered_at: 2026-06-11
+    status: folded
+  - id: QR2
+    raised_by: security-agent (ostrich-notification cycle 1)
+    source: reviews/ostrich-notification-cycle1.yaml (HIGH authz)
+    question: >
+      in_app create rides the anonymous internet-facing Kong public POST
+      route — any caller can mint user-targeted notifications (phishing).
+      In-repo fix impossible (write-side trust = gateway/design). Accept for
+      pilot, downgrade if tier restricted, or fix in-feature (spec unfreeze)?
+    proposed_default: accept for pilot + pre-prod remediation ticket
+    answer: >
+      ACCEPTED FOR PILOT (dev env). Risk documented at GATE P + PR + Gate#2.
+      Remediation ticket (service-token auth or internal-only route split)
+      REQUIRED before any prod deploy. The two LOW boundary findings (context
+      size cap, user_id max_length) fixed in-feature now.
+    answered_by: user
+    answered_at: 2026-06-11
+    status: folded
+  - id: Q2
+    raised_by: brainstorm-agent
+    q: >
+      How is the buyer identified? No PaymentIntent↔user link exists today.
+    answer: >
+      Buyer user_id becomes a REQUIRED field on POST /payments/create-intent,
+      carried in Stripe metadata. Caller-side change joins this feature's
+      affected.yaml (contract change — consumers traced at spec step).
+    answered_by: user
+    answered_at: 2026-06-10
+    status: folded
+  - id: Q3
+    raised_by: brainstorm-agent
+    q: >
+      GET /notifications must be created — auth/scoping model? FE rendering in scope?
+    answer: >
+      Kong-authenticated; returns only the calling user's in-app notifications via
+      Kong-forwarded identity header (pattern confirmed against ostrich-user at
+      spec step). Frontend display OUT of PILOT-1 scope — API contract is the
+      deliverable.
+    answered_by: user
+    answered_at: 2026-06-10
+    status: folded

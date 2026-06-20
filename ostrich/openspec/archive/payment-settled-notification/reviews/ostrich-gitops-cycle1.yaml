@@ -1,0 +1,29 @@
+# Step 10 verdict — Ostrich-AI/ostrich-gitops, cycle 1 (2026-06-11). Diff f9d1733e → dc19a00b.
+reviewer:
+  mode: repo
+  cycle: 1
+  verdict: PASS-WITH-NOTES
+  rerun: {suite: pass, matches_claims: true} # helm template + lint re-run; diff = exactly 2 files; zero stage/prod drift (repo-wide grep)
+  claims: {inventory_accurate: true, checkboxes_honest: true, weakened_tests: 0}
+  contract_coverage: full # T3/T4 re-derived from RENDERED manifests: GET under protected prefix (jwt) · webhook under JWT-free public route, longest-prefix wins, no strip-path
+  findings:
+    - {loc: "ostrich-payments-values.yaml:5-16", severity: low, type: pre-existing, problem: "top-level ingress block comment says DISABLED but enabled:true — dead config, misleading", fix: "ticket"}
+    - {loc: "tasks.md:7 (T2)", severity: low, type: style, problem: "dev-only scope decision not recorded in-repo", fix: "captured here + umbrella; PR description to state it"}
+  notes: ["stage/prod promotion of NOTIFICATION_SERVICE_BASE_URL = deliberate follow-up, not drift"]
+security: "N/A — 1-line dev config + checkbox diff; covered by reviewer route-surface verification (documented deviation)"
+kong_header_evidence: # Gate#2 item from payments security cycle 2 — STATUS: OPEN
+  status: partial
+  proven_from_gitops:
+    - "custom-jwt-auth KongPlugin CR = JWT verification ONLY (keycloak issuer/audience, auth_service_url=ostrich-user /validate/user); NO header strip/inject options; metadata comment 'verify token sig only'"
+    - "NO request-transformer attached to payments protected/default or notification protected routes (the 3 request-transformer plugins do URI rewrites only)"
+    - "CORS plugin EXPLICITLY allowlists client-supplied X-User-ID and X-Enterprise-ID"
+  unverifiable_from_gitops:
+    - "plugin implementation (custom Python plugin in Kong image repo — not in estate) — may or may not strip/override"
+    - "ostrich-user /validate/user identity-binding behavior"
+  net: >
+    NO declarative mechanism strips or overrides client-supplied X-User-Id on protected
+    routes. Until plugin source or ostrich-user proves otherwise, treat payments MED
+    (client-spoofable X-User-Id → both app-layer guards rest on header provenance) as OPEN.
+    GATE#2 BLOCKER-CANDIDATE for the create-intent CONTRACT enforcement step; also feeds
+    the QR2 pre-prod remediation ticket (same header-trust root cause).
+repo_review_outcome: PASS

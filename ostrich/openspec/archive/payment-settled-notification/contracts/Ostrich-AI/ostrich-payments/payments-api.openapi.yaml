@@ -1,0 +1,132 @@
+# DRAFT contract delta — promoted to contracts/Ostrich-AI/ostrich-payments/ at DoD.
+# Registry status: ADDED (registry empty today). Underlying API change vs
+# deployed code: BREAKING (user_id becomes required on create-intent request).
+# Only the surface touched by payment-settled-notification is documented here.
+openapi: 3.1.0
+info:
+  title: ostrich-payments API (delta — payment-settled-notification)
+  version: 1.0.0
+  description: >
+    BREAKING END-STATE vs current callers: POST /payments/create-intent
+    eventually requires user_id. Delivered expand/contract (umbrella design
+    §4): EXPAND merge accepts user_id as OPTIONAL (warn-if-absent,
+    metadata-if-present); the REQUIRED enforcement (422) ships in a final
+    CONTRACT step gated after the caller merge AND Gate#2. Webhook endpoint
+    behavior extended (settle handling) but its inbound contract
+    (provider-signed events) is unchanged.
+servers:
+  - url: /payments/api
+    description: >
+      Kong gateway mapping — app paths below are exposed under this prefix
+      (e.g. /payments/api/payments/create-intent), guarded by custom-jwt-auth.
+      EXCEPTION: the webhook resolves under the JWT-free
+      /payments/api/public prefix — VERIFIED on qa: gateway path
+      /payments/api/public/webhook/razorpay (see the webhook path).
+paths:
+  /payments/create-intent:
+    post:
+      summary: Create a provider PaymentIntent for the buyer  # MODIFIED (breaking)
+      operationId: createPaymentIntent
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePaymentIntentRequest"
+      responses:
+        "201":
+          description: PaymentIntent created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreatePaymentIntentResponse"
+        "400":
+          description: Provider/validation error (e.g. unsupported currency)
+        "403":
+          description: >
+            NEW (security, both phases): a body user_id was supplied that the
+            gateway identity does not corroborate — the Kong-forwarded
+            X-User-Id header is ABSENT, or it MISMATCHES the body value
+            (implemented guard @e47452b). The body field is untrusted input;
+            ANY body user_id must be corroborated by the gateway identity.
+        "422":
+          description: >
+            Schema validation failure. Missing user_id → 422 ONLY once the
+            CONTRACT step has shipped (post caller-merge + Gate#2); during
+            the EXPAND phase a missing user_id is accepted and warn-logged.
+  /public/webhook/razorpay:
+    post:
+      summary: Razorpay webhook receiver  # behavior MODIFIED, inbound contract unchanged
+      operationId: providerWebhook
+      description: >
+        Signature-verified Razorpay events. NEW behavior: a verified
+        payment-success event triggers exactly-once in-app notification
+        creation for the buyer (user_id from payment metadata). Non-2xx
+        responses rely on Razorpay redelivery; processing is idempotent per
+        Razorpay event/payment id.
+        ROUTABILITY (design §7 R1) — VERIFIED on qa: the webhook router is
+        mounted under the /public prefix (app/routers.py:53, JWT-exempt in
+        app/middlewares/auth_middleware.py:38), controller route
+        "/webhook/razorpay" (app/controllers/webhook_controller.py:31).
+        With PAYMENTS_API_PREFIX=/payments/api the deployed gateway path is
+        /payments/api/public/webhook/razorpay — a JWT-free public Kong
+        route, satisfying the no-JWT requirement (Razorpay webhooks carry
+        no JWT; Kong's /payments/api default route applies custom-jwt-auth).
+      parameters:
+        - in: header
+          name: x-razorpay-signature
+          required: true
+          schema: {type: string}
+          description: >
+            Razorpay webhook signature header — VERIFIED on qa (QS1
+            resolution: provider is Razorpay; signature verified by the
+            existing webhook controller). Formerly provisional
+            stripe-signature in this draft; resolved at the branch-step
+            re-verification on qa.
+      responses:
+        "200": {description: Event acknowledged (including idempotent duplicates)}
+        "400": {description: Signature verification failed}
+        "502": {description: Downstream notification creation failed — provider will redeliver}
+components:
+  schemas:
+    CreatePaymentIntentRequest:
+      type: object
+      # EXPAND phase (this draft documents the shape shipping at merge 3):
+      # user_id is OPTIONAL. At the CONTRACT step (gated after caller merge
+      # + Gate#2; precondition per QS2 fold: caller confirmed updated or
+      # endpoint confirmed unconsumed — frontend task 4.1) this becomes
+      # required: [amount, user_id] — update this draft when that step ships.
+      required: [amount]
+      properties:
+        amount:
+          type: integer
+          exclusiveMinimum: 0
+          description: Amount in smallest currency unit, e.g. cents.
+        currency:
+          type: string
+          default: usd
+        user_id:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: >
+            NEW — OPTIONAL in the EXPAND phase, REQUIRED at the CONTRACT
+            step (expand/contract, umbrella design §4): buyer user id;
+            propagated into the provider PaymentIntent metadata for
+            settle-time buyer identification. When absent during expand,
+            the request is accepted and warn-logged (no settle
+            notification for that payment). When present, it MUST be
+            corroborated by the Kong-forwarded X-User-Id (header absent
+            OR mismatching → 403; implemented guard @e47452b). maxLength
+            per implemented payment_request.py @ffcf1de.
+        metadata:
+          type: object
+          additionalProperties: {type: string}
+          description: Merged with {user_id} into provider metadata.
+    CreatePaymentIntentResponse:
+      type: object
+      required: [payment_intent_id, client_secret, status]
+      properties:
+        payment_intent_id: {type: string}
+        client_secret: {type: string}
+        status: {type: string}

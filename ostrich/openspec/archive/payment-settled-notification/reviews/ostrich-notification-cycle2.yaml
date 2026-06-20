@@ -1,0 +1,19 @@
+# Step 10 verdicts — Ostrich-AI/ostrich-notification, cycle 2 (2026-06-11)
+# Scoped to fix diff 8785736..7ed8919. RESULT: review stage COMPLETE (repo passes).
+security:
+  cycle: 2
+  verdict: PASS-WITH-NOTES
+  resolutions:
+    - {finding: "HIGH anonymous public-tier in_app create", resolution: accepted-by-human, evidence: "QR2 2026-06-11; fix diff verified schema+tests only — exposure posture unchanged, nothing silently widened/narrowed. Pre-prod remediation ticket = acceptance condition (re-stated for PR + Gate#2)"}
+    - {finding: "LOW context size cap", resolution: fixed-verified, evidence: "live probes: byte-accurate utf-8 (multibyte bypass closed), 16384-boundary exact, depth>2730 inherently capped, circular ref→422, validator can't 500 (dumps ceiling > loads ceiling)"}
+    - {finding: "LOW user_id max_length", resolution: fixed-verified, evidence: "Field(max_length=100)=column; 101-char→422 test passes"}
+    - {finding: "MED stored-XSS context", resolution: routed-confirmed, evidence: "no sanitization claimed in diff; contract escape-on-render notes added by spec-agent (mechanics fix #2); server-side sanitize rides QR2 write-side ticket"}
+  new_findings:
+    - {severity: low, class: pre-existing, problem: "json.loads RecursionError at ~10k nesting → 500 at parse layer, any endpoint, anonymous (~60KB body)", fix: "ticket: body/depth limit at gateway or ASGI layer"}
+  tools_run: {gitleaks: "ran on fix diff — no leaks", dep_audit: "n/a no manifest change"}
+  suite: "19P/2S re-run"
+repo_review_outcome: PASS # reviewer PASS-WITH-NOTES (cycle 1) + security PASS-WITH-NOTES (cycle 2)
+datathon_review: # recorded here to avoid a 4th file — checkbox-only repo
+  reviewer: {cycle: 1, verdict: PASS-WITH-NOTES, rerun: "compileall pass; zero-test-files claim verified; diff = 2 checkbox flips; openspec valid; all 10 callsite lines exact; 4/4 payloads re-derived jsonschema PASS"}
+  security: "N/A — zero-code diff (checkbox-only); orchestrator ruling, documented deviation from per-repo dual-lane rule"
+verify_only_security_ruling: "frontend, model-orchestrator, flockchain, datathon: security lane N/A (zero source diffs — nothing to review); reviewer lane verified claims for each. Documented deviation."

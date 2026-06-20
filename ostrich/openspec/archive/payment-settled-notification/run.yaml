@@ -1,0 +1,12 @@
+# run.yaml — the resume CURSOR for this run (D38 right-sized, 2026-06-12).
+# Machine-owned (orchestrator-written); sibling to affected.yaml — do NOT
+# hand-edit as the curated spine. The authoritative "you are here" for resume.
+# See .claude/commands/pipeline.md → "State & resume".
+run:
+  current_step: "11"               # step 11 = PUSH/PR (steps 0–10.9 done through GATE P)
+  step_status: paused
+  paused_reason: parked          # user 2026-06-11: "lets not push as this is a pilot"
+  last_good_commit: f2c45f2      # chore: pilot PARKED at pre-push (3 branches push-ready local)
+# Resume note: step 11 needs `gh auth login` for PRs; SSH push verified. Phase-2
+# integrate/e2e still pending (D55 developer-env hand-off). Doorbell: "resume the
+# payment notification run" → matches this slug → confirm → continue at step 11.

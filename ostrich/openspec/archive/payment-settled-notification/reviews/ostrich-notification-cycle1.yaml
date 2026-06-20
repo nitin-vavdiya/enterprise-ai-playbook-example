@@ -1,0 +1,37 @@
+# Step 10 verdicts — Ostrich-AI/ostrich-notification, cycle 1 (2026-06-11)
+# Diff: 7aec756 → 8785736. Reviewer + security parallel.
+reviewer:
+  mode: repo
+  cycle: 1
+  verdict: PASS-WITH-NOTES
+  rerun: {suite: pass, build: pass, matches_claims: true} # 16P/2S re-run; alembic down+up exercised; openspec valid; zero new mypy errors vs base
+  claims: {inventory_accurate: true, checkboxes_honest: true, weakened_tests: 0}
+  contract_coverage: full
+  findings:
+    - {loc: "notification_controller.py:55-56", severity: med, type: security, problem: "public POST accepts in_app w/ arbitrary user_id — gateway-only trust boundary", note: "superseded by security HIGH below"}
+    - {loc: "notification_request.py:45,56-62", severity: low, type: test-value, problem: "email-without-recipients 422 now validator-enforced, untested", fix: "pin test → routed to fix cycle"}
+    - {loc: "notification_controller.py:54", severity: low, type: ops, problem: "read-only GET constructs queue dependency; 500s on ASB misconfig", fix: "follow-up ticket"}
+    - {loc: "notification_service.py:43", severity: low, type: pre-existing, problem: "idempotency key namespace global across channels", fix: "consumers namespace keys; ticket/learnings"}
+    - {loc: "notification_service.py:26", severity: low, type: style, problem: "bare -> list annotation", fix: "list[Notification]"}
+  notes: ["docs stale-path + 201→200 fixes judged in-lane (inside task-8 section); Marketing staleness correctly untouched"]
+security:
+  cycle: 1
+  verdict: CHANGES-REQUIRED
+  findings:
+    - {loc: "notification_controller.py:39 + gitops public route", severity: high, class: authz,
+       problem: "in_app create on anonymous internet-facing Kong public tier (api-dev, no JWT) — attacker mints platform-trusted notifications for any victim (phishing at scale). First user-readable user-keyed content through the anonymous tier (email POST posture pre-existing).",
+       fix: "write-side trust: service token / route split — CROSS-REPO + contract semantics, not in-repo lane",
+       disposition: "ACCEPTED-FOR-PILOT by user (QR2, 2026-06-11): dev-env pilot proceeds; risk documented at GATE P + PR + Gate#2; remediation ticket REQUIRED before prod deploy. NOT code-fixed this feature."}
+    - {loc: "notification_service.py:59 → GET response", severity: med, class: injection,
+       problem: "context JSON stored verbatim from unauth POST, returned as-is on GET — stored-XSS vector if FE renders unescaped",
+       fix: "document context as escape-on-render in contract (doc-sync); server-side sanitize when write-side ticket lands", routed: doc-sync + ticket}
+    - {loc: "notification_request.py:47", severity: low, class: boundary, problem: "no context size cap — unauth storage exhaustion/response amplification", fix: "cap serialized size in validator", routed: executor-fix-cycle}
+    - {loc: "notification_request.py:49", severity: low, class: boundary, problem: "user_id no max_length vs String(100) column → DataError 500 not 422", fix: "Field(max_length=100)", routed: executor-fix-cycle}
+  pre_existing:
+    - {loc: "api_endpoints.py:3 + gitops values:33-47", problem: "anonymous public POST tier predates feature (email path)"}
+    - {loc: "notification_controller.py:62", problem: "GET trusts Kong header authenticity by design — verify plugin OVERWRITES client-supplied X-User-Id (same Gate#2 evidence item as payments)"}
+  clean: ["GET scoping parameterized (no injection)", "empty/whitespace X-User-Id → 401", "limit/offset server-bounded", "IntegrityError fallback leaks nothing", "no new identity logging"]
+tickets_queued:
+  - "SECURITY (pre-prod gate): write-side trust for in_app create — service token or internal-only route split (QR2 acceptance condition)"
+  - "stored-XSS contract note + server-side context sanitation (rides write-side ticket)"
+  - "read-path queue dependency decoupling (low)"

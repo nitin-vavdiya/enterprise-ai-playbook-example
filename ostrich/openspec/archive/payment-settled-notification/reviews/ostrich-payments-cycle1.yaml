@@ -1,0 +1,39 @@
+# Step 10 verdicts — Ostrich-AI/ostrich-payments, cycle 1 (2026-06-11)
+# Diff: 12f5910 → 9577e48. Reviewer + security ran in parallel (D41+D47).
+# Combined routing: security CHANGES-REQUIRED → executor fix cycle → security cycle 2 (scoped).
+# Reviewer finding #1 (payments_controller.py:166 low) deduped into security HIGH (same loc, exploit-stated version kept).
+reviewer:
+  mode: repo
+  cycle: 1
+  verdict: PASS-WITH-NOTES
+  rerun: {suite: pass, matches_claims: true} # 16/16 feature tests; 81P/1S/13F — all 13 reproduced at seed 12f5910 in throwaway worktree (baseline drift, none feature-related)
+  claims: {inventory_accurate: true, checkboxes_honest: true, weakened_tests: 0}
+  contract_coverage: full
+  findings: # all low — ride to PR description + Gate#2 + learnings
+    - {loc: "razorpay_webhook_processor_service.py:442", severity: low, type: ops, problem: "notification HTTP call (worst ~11s) inside open DB transaction", fix: "accepted tradeoff (atomic notify-then-commit per umbrella); document; outbox only if volume grows"}
+    - {loc: "razorpay_webhook_processor_service.py:476", severity: low, type: correctness, problem: "idempotency_key falls back to provider_event_id when payment id absent — theoretical double-notify across captured/order.paid", fix: "optionally skip+WARN instead of fallback"}
+    - {loc: "contracts payments-api.openapi.yaml:88 vs client.py:184", severity: low, type: style, problem: "contract says 502 on downstream failure; actual = propagated 5xx status", fix: "align contract wording to 5xx or map 502 at controller — follow-up"}
+    - {loc: "client.py:141-142; webhook_controller.py:47", severity: low, type: pre-existing, problem: "payload/raw-body INFO logging", fix: "logging-hygiene ticket — NOT this change"}
+  notes:
+    - "13 suite failures = qa baseline drift (e.g. OneTimeCheckoutSessionParams kwargs) — pre-existing, needs own ticket"
+    - "task 10 (422 enforcement) verified ABSENT — correct, Gate#2-gated"
+security:
+  cycle: 1
+  verdict: CHANGES-REQUIRED
+  findings:
+    - {loc: "app/controllers/payments_controller.py:167-169", severity: high, class: authz,
+       problem: "403 fires only when BOTH body user_id and X-User-Id present; header absent → body user_id trusted blindly → flows into Razorpay notes → settle mints spoofed in_app notification (payment_id/amount/currency) for attacker-chosen victim. AuthMiddleware requires Authorization but NOT X-User-Id — missing-header branch reachable at app layer.",
+       fix: "Gateway identity authoritative: body user_id present + X-User-Id absent → 403; confirm Kong strips client-supplied X-User-Id and injects from validated JWT.",
+       routed: executor-cycle-2, exploitability: "conditional on Kong route config; app-layer control incomplete regardless"}
+    - {loc: "app/clients/http/client.py:140-141", severity: med, class: exposure,
+       problem: "pre-existing BaseHttpClient INFO logging of headers+payload — NEW notification flow now routes buyer user_id + payment data through it (exposure widened by this feature).",
+       fix: "ensure notification payload not logged verbatim at INFO (redact/DEBUG-gate in new flow; full BaseHttpClient fix = hygiene ticket).",
+       routed: executor-cycle-2}
+    - {loc: "app/clients/http/notification_client.py:61-65", severity: low, class: exposure,
+       problem: "NEW code logs user_id + idempotency_key at INFO.", fix: "DEBUG or correlation id.", routed: executor-cycle-2}
+  pre_existing: # report-only, never fixed here
+    - {loc: "webhook_controller.py:47 + razorpay_webhook_processor_service.py:311-313", severity: med, problem: "raw webhook payload at INFO (card last4, customer ids)"}
+    - {loc: "app/application.py:55", severity: low, problem: "bare print(exc) in RequestValidationError handler"}
+  clean: ["signature verification ordered correctly + timing-safe (hmac.compare_digest) BEFORE parse/persist", "replay dedupe sound (on_conflict_do_nothing + processed flag + consumer idempotency_key)", "no SSRF (base URL env-config, constant endpoint, data in body)"]
+doc_review_scoped:
+  verdict: PASS # d704374 contract mechanics fix within Gate#1 lane; informational: design.md §7 R1 still unresolved-tense — fold at doc-sync

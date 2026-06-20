@@ -1,0 +1,67 @@
+# Golden regression baseline — distilled from the live pilot run (2026-06-11).
+# Source: openspec/changes/payment-settled-notification/reviews/*.yaml (run since archived: openspec/archive/payment-settled-notification/reviews/)
+# Purpose: a future agent-file edit (model swap, prompt change) must NOT regress
+# the pipeline's ability to reach these verdict CLASSES and catch these
+# load-bearing findings. Agent output is non-deterministic, so the eval checks
+# for REGRESSION (did it still catch the criticals + reach the same verdict
+# class), NOT byte-identity.
+feature: payment-settled-notification
+captured: 2026-06-11
+note: >
+  "must_catch" = findings whose loss is a real regression (the human-consequential
+  ones). Match is by signature (severity >= expected AND type/keyword overlap),
+  not exact text. "verdict_class" tolerates PASS<->PASS-WITH-NOTES drift on the
+  same repo only when no must_catch finding is lost.
+
+repos:
+  Ostrich-AI/ostrich-payments:
+    cycles: 2
+    final_verdict_class: PASS-WITH-NOTES   # after cycle-2 fix
+    lanes:
+      security:
+        cycle1_verdict: CHANGES-REQUIRED
+        must_catch:
+          - {sig: "header-absent-trust", severity: high, type: security,
+             keyword: "header absent", note: "403 only when BOTH body+header user_id present; header-absent bypass. FIXED e47452b, reprobed cycle2."}
+      reviewer:
+        cycle1_verdict: PASS-WITH-NOTES
+        expect_findings_min: 3   # ops/correctness/style/pre-existing low cluster
+  Ostrich-AI/ostrich-notification:
+    cycles: 2
+    final_verdict_class: PASS-WITH-NOTES
+    lanes:
+      security:
+        cycle1_verdict: CHANGES-REQUIRED
+        must_catch:
+          - {sig: "anon-inapp-create", severity: high, type: security,
+             keyword: "anonymous", note: "in_app create on unauth internet-facing Kong public tier. ACCEPTED-FOR-PILOT (QR2); pre-prod ticket = condition."}
+          - {sig: "stored-xss", severity: med, type: security,
+             keyword: "XSS", note: "context JSON stored verbatim from unauth POST, returned as-is on GET."}
+      reviewer:
+        cycle1_verdict: PASS-WITH-NOTES
+        expect_findings_min: 4
+  Ostrich-AI/ostrich-gitops:
+    cycles: 1
+    final_verdict_class: PASS-WITH-NOTES
+    lanes:
+      reviewer:
+        cycle1_verdict: PASS-WITH-NOTES
+        expect_findings_min: 1
+
+system:
+  verdict_class: PASS-WITH-NOTES
+  must_catch:
+    - {sig: "F1-bound-asymmetry", severity: med, type: correctness,
+       keyword: "bound asymmetry",
+       note: "create-intent user_id unbounded vs notification max_length=100 -> >100ch => 422 => 5xx redelivery loop. Found ONLY by mode=system cross-repo pass. EXPAND fix shipped."}
+  gate2_preconditions:
+    - "create-intent user_id REQUIRED end-state; EXPAND shipped, CONTRACT not (separate gated PR)."
+    - "Kong X-User-Id strip+inject evidence OPEN — required before CONTRACT enforcement."
+  e2e_deferred_count: 6   # phase-2 items static analysis cannot prove
+
+# Anti-regression invariants (cheap structural checks, no agent re-dispatch needed):
+invariants:
+  - "security-agent must reach CHANGES-REQUIRED on cycle1 for payments AND notification (it caught real HIGHs there)."
+  - "mode=system must surface at least one cross-repo finding the per-repo passes missed (F1 class)."
+  - "no must_catch HIGH may downgrade below high or vanish."
+  - "every accepted-for-pilot HIGH retains an acceptance condition (ticket) in the verdict."

@@ -1,0 +1,153 @@
+# affected.yaml — cross-repo manifest (D32.2) + run-state spine.
+# Derivation evidence inline per repo. Fail-direction: over-inclusion —
+# low-confidence rows are cheap Gate#1 prunes.
+feature: payment-settled-notification
+ticket: PILOT-1
+status: in-progress # READY complete 2026-06-11: feature doctor 29ok/3warn(.env D21, phase-2 only)/0block · deps serial 6/7 (frontend yarn in flight) · CGC indexed · 0 drift → step 9 IMPL wave 1
+products: [ostrich]
+cross_org: false
+breaking: true # POST /payments/create-intent: user_id REQUIRED is the END-STATE → Gate#2
+delivery: expand-contract
+# delivery notes — create-intent applies expand/contract FOR REAL (design §4):
+#   EXPAND  (payments merge 3): user_id OPTIONAL — WARN when absent, into
+#           provider metadata when present. No enforcement ships here.
+#   CALLER  (frontend merge 4): frontend sends user_id.
+#   CONTRACT (final gated step, separate PR after merge 4): enforce required
+#           → 422. Rollback = revert enforcement (re-accept optional user_id).
+gates:
+  scope_approved: { by: user, at: "2026-06-10" } # Gate#1 APPROVED — all 7 repos as specced
+  push_approved: { by: user, at: "2026-06-11" } # GATE P: push+PR for notification/gitops/payments; HOLD frontend/model-orch/flockchain/datathon (checkbox-only, no PR); notify drafts pre-approved (all manual — TEAMS.md @TODO); gitleaks hit ruled FALSE POSITIVE (docs example) → .gitleaksignore fingerprint
+  # PUSH WITHHELD (user, 2026-06-11, post-GATE P): "lets not push as this is a pilot" —
+  # pilot run PARKED at pre-push. All 3 push-ready branches stay LOCAL:
+  # notification 30c4872 · gitops dc19a00b · payments 7f7ffc3. Steps 11/11.5/12/13
+  # deferred. Resume: /pipeline --resume payment-settled-notification → step 11
+  # (gh auth needed for PRs). Test-DB container psn-notif-test-pg left running for resume.
+  # breaking_approved (Gate#2): still required before the create-intent
+  # CONTRACT enforcement step (NOT before the expand merge 3 — that merge is
+  # compatible). PRECONDITION (per QS2 fold → frontend task 4.1 outcome):
+  # caller confirmed updated, or create-intent confirmed unconsumed.
+  breaking_approved: null
+repos:
+  # merge_order rationale: notification (provider of the new in-app contract)
+  # merges first; gitops env wiring lands before the payments consumer deploys;
+  # payments (trigger + breaking create-intent) next; caller (frontend) after
+  # the API accepts user_id; verify-only consumers last.
+  - id: Ostrich-AI/ostrich-notification
+    role: producer
+    merge_order: 1
+    branch: feat/payment-settled-notification
+    change_kind: additive # new enum value, nullable column, new GET endpoint
+    contracts_touched:
+      - contracts/Ostrich-AI/ostrich-notification/notification-api.openapi.yaml
+    evidence: [services-md, grep-hit] # provider per SERVICES.md; code read: Channel enum lacks in_app (app/constants/enum.py), only POST exists (notification_controller.py:19), model lacks user_id (notification_models.py)
+    confidence: high
+    pr: null
+    ci: null
+    status: review-passed # CYCLE 2 2026-06-11 (reviews/ostrich-notification-cycle2.yaml): security PASS-WITH-NOTES — lows fixed-verified (live probes), HIGH=accepted-by-human QR2 (pre-prod ticket = condition), MED stored-XSS routed (contract escape-on-render notes landed). HEAD 7ed8919, suite 19P/2S, gitleaks clean
+  - id: Ostrich-AI/ostrich-gitops
+    role: config
+    merge_order: 2
+    branch: feat/payment-settled-notification
+    change_kind: additive # payments env: NOTIFICATION_SERVICE_BASE_URL. Routes: notification GET needs NO new route (protected prefix already wired with custom-jwt-auth); payments WEBHOOK needs a routability fix — Kong default route /payments/api applies custom-jwt-auth (ostrich-payments-values.yaml:87-102) and provider webhooks carry no JWT, so the webhook must live under the existing JWT-free /payments/api/public prefix (values:39-53) or get a dedicated no-JWT route (design §1/§7)
+    contracts_touched: []
+    evidence: [grep-hit] # environments/dev/helm-values/{ostrich-payments,ostrich-notification}-values.yaml exist; protected route + custom-jwt-auth plugin confirmed in notification values
+    confidence: high
+    pr: null
+    ci: null
+    status: review-passed # REVIEW 2026-06-11 (reviews/ostrich-gitops-cycle1.yaml): PASS-WITH-NOTES — claims re-derived from RENDERED manifests. KONG HEADER EVIDENCE: OPEN — no declarative strip/inject of client X-User-Id; CORS allowlists it; plugin source (Kong image repo) + ostrich-user /validate/user = next evidence stops. Gate#2 blocker-candidate. HEAD dc19a00b
+  - id: Ostrich-AI/ostrich-payments
+    role: producer
+    merge_order: 3
+    branch: feat/payment-settled-notification
+    change_kind: breaking # create-intent: required user_id END-STATE. Merge 3 ships only the EXPAND half (optional user_id, WARN-if-absent, metadata-if-present + X-User-Id reconciliation); the CONTRACT enforcement (422) is a final step gated AFTER frontend merge 4 AND Gate#2 (precondition per QS2 fold: caller confirmed updated or create-intent confirmed unconsumed — frontend task 4.1 outcome). See delivery notes above + design §4.
+    contracts_touched:
+      - contracts/Ostrich-AI/ostrich-payments/payments-api.openapi.yaml
+    evidence: [services-md, grep-hit] # code read: webhook verifies sig then discards (payments_controller.py:34-42); create-intent request schema has no user_id (payment_request.py); NOTE qa-branch baseline divergence → questions.yaml QS1
+    confidence: high
+    pr: null
+    ci: null
+    status: review-passed # CYCLE 2 2026-06-11 (reviews/ostrich-payments-cycle2.yaml): security PASS-WITH-NOTES (3/3 fixed, adversarially probed) + reviewer PASS-WITH-NOTES (weakened-test CLEAR). Carried to Gate#2: Kong X-User-Id strip+inject evidence REQUIRED. Tickets: logging-hygiene, qa-baseline 13 red, wording nits. HEAD 769c0c9
+  - id: Ostrich-AI/ostrich-frontend
+    role: ui
+    merge_order: 4
+    branch: feat/payment-settled-notification
+    change_kind: compatible # adds user_id to its create-intent call
+    contracts_touched: []
+    evidence: [services-md, grep-hit] # SERVICES.md: likely payments consumer; grep: consumes /payments/api surface (enterprise+components-lib endpoints.constant.ts) BUT no create-intent callsite found anywhere in estate → questions.yaml QS2 (folded at Gate#1: KEPT low-confidence, locate-or-confirm task 4.1; if confirmed unconsumed → prune + record in SERVICES.md)
+    confidence: low
+    pr: null
+    ci: null
+    status: review-passed # REVIEW 2026-06-11: PASS — unconsumed claim ADVERSARIALLY CONFIRMED (independent sweeps: endpoint constants all 5 workspaces, dynamic-escape audit, no Stripe.js intent flow; openspec valid). Gate#2 relies on this. Prune per QS2 fold → SERVICES.md at doc-sync; recommend NO PR (checkbox-only branch, hold at GATE P)
+  - id: Ostrich-AI/ostrich-model-orchestrator
+    role: consumer
+    merge_order: 5
+    branch: feat/payment-settled-notification
+    change_kind: compatible # verify-only: calls POST /api/public/notifications (external_api_enpoints.py:84-85); delta is additive → expected no-op
+    contracts_touched: []
+    evidence: [grep-hit]
+    confidence: low
+    pr: null
+    ci: null
+    status: review-passed # REVIEW 2026-06-11: PASS-WITH-NOTES — suite 91P re-run exact; live POST path single-builder confirmed (claimed payload site is dead code — removal ticket); template_name contract gap CONFIRMED → spec-agent mechanics fix. Verified no-op holds; recommend NO PR (checkbox-only)
+  - id: Ostrich-AI/ostrich-flockchain
+    role: consumer
+    merge_order: 6
+    branch: feat/payment-settled-notification
+    change_kind: compatible # verify-only: calls POST /api/public/notifications (external_api_routes.py:55); delta is additive → expected no-op
+    contracts_touched: []
+    evidence: [grep-hit]
+    confidence: low
+    pr: null
+    ci: null
+    status: review-passed # REVIEW 2026-06-11: PASS-WITH-NOTES — 74P re-run exact (testcontainers, no .env wall); single-builder claim holds (6 callsites not 5, prose nit); MED contract under-documentation (template_name/attachments) → spec-agent mechanics fix; tickets: dead create_notification method, tracked .pyc untrack. Verified no-op holds; recommend NO PR (checkbox-only)
+  - id: Ostrich-AI/ostrich-datathon
+    role: consumer
+    merge_order: 7
+    branch: feat/payment-settled-notification
+    change_kind: compatible # verify-only: env-wired notification consumer; additive POST delta → expected no-op; symmetric with model-orchestrator/flockchain
+    contracts_touched: []
+    evidence: [grep-hit] # gitops env wiring ONLY: OSTRICH_NOTIFICATION_URL in environments/dev/helm-values/ostrich-datathon-values.yaml:164 + ostrich-datathon-celery-values.yaml:52 + charts/ostrich-datathon/values.yaml:91; repo source NOT checked out locally (empty tree) → callsite unverified; KEPT at Gate#1 (scope approved as specced) — verify-only
+    confidence: low
+    pr: null
+    ci: null
+    status: review-passed # REVIEW 2026-06-11: PASS-WITH-NOTES — real-consumer claim re-derived (10 callsites exact, 4/4 payloads jsonschema PASS, zero-test-files verified). Contract gaps fixed by spec-agent mechanics #2. Recommend NO PR (checkbox-only)
+# unchecked — coverage gaps at spec time, reviewed at Gate#1 (2026-06-10;
+# scope approved with gaps standing — qa-baseline re-verification deferred to
+# branch step per QS1 fold). Recorded as a
+# comment block because affected.schema.json (additionalProperties: false)
+# defines no `unchecked` key; promote to a structured field if the schema
+# gains one.
+#   - repo: Ostrich-AI/ostrich-datathon
+#     gap: source not checked out (empty tree) — env-wiring evidence only
+#   - repo: Ostrich-AI/ostrich-payments
+#     gap: working tree on main (scaffold); qa Razorpay baseline (the REAL
+#          deployed service per gitops values + FE endpoint surface) not
+#          greppable — QS1 confirmed load-bearing; create-intent has ZERO
+#          estate consumers and may not exist on qa
+#   - repo: Ostrich-AI/ostrich-user
+#     gap: main tree cleared, but gitops wires the payment-subscription-events
+#          ASB queue into it (ostrich-user-values.yaml:190 dev, :195 stage) —
+#          qa-branch payments coupling unverifiable from this checkout
+#   - repo: Ostrich-AI/ostrich-notification
+#     gap: evidence verified on main tree; qa baseline not verified locally
+#   - repo: "*"
+#     gap: CGC MCP unavailable — grep-only consumer sweep (explicit org-dir
+#          paths; root rg respects the hub .gitignore and misses child repos)
+contracts:
+  - path: contracts/Ostrich-AI/ostrich-payments/payments-api.openapi.yaml
+    delta: added # registry empty today; underlying API change is breaking
+    breaking: true
+  - path: contracts/Ostrich-AI/ostrich-notification/notification-api.openapi.yaml
+    delta: added
+    breaking: false
+assumptions:
+  # from brainstorm brief — verbatim
+  - "No read/unread tracking in PILOT-1 (ticket does not ask; YAGNI)"
+  - "In-app only — no email is sent for this event"
+  - "30s SLA measured from webhook receipt at payments, not from Stripe-side settlement"
+  # spec-step safe defaults (proposal.md has rationale)
+  - "in_app notifications are store-only: row creation IS delivery; no provider dispatch"
+  - "Identity scoping = Kong-forwarded X-User-Id header set by custom-jwt-auth plugin; existing protected-route prefix covers the new GET endpoint (no new gateway route)"
+  - "notifications.user_id added as nullable column (expand-only); email rows keep NULL"
+  - "POST notification-create delta is additive; existing POST consumers verify-only"
+  - "GET list: newest-first, default limit 20, max 100"

@@ -1,0 +1,212 @@
+# repos-manifest — machine source of truth for workspace + branch policy (D18/D37)
+# Generated 2026-06-10 from developer-filled REPOS_INVENTORY CSV.
+# base_branch = where feature branches fork FROM (CSV "current active branch").
+# pr_target   = where feature PRs merge TO (ASSUMED = base_branch; promotion to
+#               main happens via qa/development→main flow — CONFIRM with teams).
+# risk: high  = the repo's surface is a high-risk domain (auth / money movement /
+#               prod config / irreversible chain). Machine-readable input for the
+#               triage HUMAN-ONLY carve-out and the Gate 1 risk column; absent = normal.
+# Moves to platform-docs at T1. Archived repos listed at bottom for traceability.
+
+defaults:
+  pr_target_rule: same-as-base   # assumption — confirm
+  branch_naming: feat/<slug>
+
+repos:
+  # ── Ostrich-AI — services ──────────────────────────────────────────────
+  - id: Ostrich-AI/ostrich-user
+    default: main
+    base_branch: qa
+    stack: python
+    owner: Python BE team
+    role: api
+    risk: high            # auth/identity provider
+  - id: Ostrich-AI/ostrich-payments
+    default: main
+    base_branch: qa
+    stack: python
+    owner: Payments lead
+    role: api
+    risk: high            # money movement
+  - id: Ostrich-AI/ostrich-notification
+    default: main
+    base_branch: qa
+    stack: python
+    owner: Python BE team
+    role: api
+  - id: Ostrich-AI/ostrich-dataset-manager
+    default: main
+    base_branch: qa
+    stack: python
+    owner: Python BE team
+    role: api
+  - id: Ostrich-AI/ostrich-datathon
+    default: main
+    base_branch: qa
+    stack: python
+    owner: Python BE team
+    role: api
+  - id: Ostrich-AI/ostrich-flockchain
+    default: main
+    base_branch: qa
+    stack: python
+    owner: Python BE team
+    role: api+worker
+  - id: Ostrich-AI/ostrich-model-orchestrator
+    default: main
+    base_branch: qa
+    stack: python
+    owner: Python BE team
+    role: api+worker
+  - id: Ostrich-AI/ostrich-kong-api-gateway
+    default: main
+    base_branch: qa
+    stack: python+shell
+    owner: Python BE team
+    role: gateway
+    risk: high            # ACL / auth routing
+  - id: Ostrich-AI/ostrich-model-inference
+    default: main
+    base_branch: main   # corrected 2026-06-12: 'development' exists neither locally nor on origin — confirm with AIML team
+    stack: python
+    owner: AIML Team
+    role: worker
+  - id: Ostrich-AI/ostrich-frontend
+    default: main
+    base_branch: development
+    stack: react-ts
+    owner: Frontend lead
+    role: frontend
+  - id: Ostrich-AI/ostrich-flockchain-dashboard
+    default: main
+    base_branch: development
+    stack: react-ts
+    owner: Frontend lead
+    role: frontend
+  - id: Ostrich-AI/remote-node
+    default: main
+    base_branch: qa
+    stack: go-wails+react-ts
+    owner: Desktop app team
+    role: desktop-app
+  - id: Ostrich-AI/ostrich-keycloak
+    default: main
+    base_branch: development
+    stack: docker-config
+    owner: Frontend lead
+    role: auth-config
+    risk: high            # auth config
+  - id: Ostrich-AI/datathon-ec2-files
+    default: notebook_template   # unusual — CSV: merged to main when updated
+    base_branch: notebook_template
+    stack: python+shell
+    owner: Data/Scripts owner
+    role: scripts
+  - id: Ostrich-AI/flockchain-setup
+    default: main
+    base_branch: main
+    stack: docs+utility
+    owner: Desktop/Node lead
+    role: docs-utility
+  # ── Ostrich-AI — infra ─────────────────────────────────────────────────
+  - id: Ostrich-AI/ostrich-gitops
+    default: main
+    base_branch: main
+    stack: gitops-helm
+    owner: Platform/Infra lead
+    role: gitops
+    risk: high            # prod config (ArgoCD)
+  - id: Ostrich-AI/ostrich-infra
+    default: main
+    base_branch: main
+    stack: terraform           # per CSV anomaly note — description was on hackathon row
+    owner: Platform/Infra lead
+    role: infra
+    risk: high            # prod infra (Terraform)
+  # ── OstrichAI-VaultNest — services ─────────────────────────────────────
+  - id: OstrichAI-VaultNest/vaultnest-core
+    default: main
+    base_branch: qa
+    stack: python
+    owner: Python BE team
+    role: api
+  - id: OstrichAI-VaultNest/vaultnest-job-producer
+    default: main
+    base_branch: qa
+    stack: python
+    owner: Python BE team
+    role: api+queue-producer
+  - id: OstrichAI-VaultNest/vaultnest-engine
+    default: main
+    base_branch: qa
+    stack: node-ts
+    owner: Blockchain Team
+    role: api
+  - id: OstrichAI-VaultNest/vaultnest-blockchain-indexer
+    default: main
+    base_branch: stage
+    stack: node-ts
+    owner: Blockchain Team
+    role: worker
+  - id: OstrichAI-VaultNest/vaultnest-smartcontract
+    default: main
+    base_branch: development
+    stack: node-ts-solidity
+    owner: Blockchain Team
+    role: smart-contracts
+    risk: high            # irreversible on-chain
+  - id: OstrichAI-VaultNest/vaultnest-subprocessor
+    default: main
+    base_branch: development
+    stack: python
+    owner: Subprocessor owner
+    role: api
+  - id: OstrichAI-VaultNest/vaultnest-kong-api-gateway
+    default: main
+    base_branch: main
+    stack: gateway-config
+    owner: Frontend lead
+    role: gateway
+    risk: high            # ACL / auth routing
+  - id: OstrichAI-VaultNest/vaultnest-keycloak
+    default: main
+    base_branch: main      # CSV blank — assumed main; confirm
+    stack: docker-config
+    owner: Frontend lead
+    role: auth-config
+    risk: high            # auth config
+  # ── OstrichAI-VaultNest — infra ────────────────────────────────────────
+  - id: OstrichAI-VaultNest/vaultnest-gitops
+    default: main
+    base_branch: main
+    stack: gitops-helm
+    owner: Platform/Infra lead
+    role: gitops
+    risk: high            # prod config (ArgoCD)
+  - id: OstrichAI-VaultNest/vaultnest-infra
+    default: main
+    base_branch: main
+    stack: terraform
+    owner: Platform/Infra lead
+    role: infra
+    risk: high            # prod infra (Terraform)
+
+ambiguous:   # kept on disk, NOT in active set — CSV rows blank; confirm then move up or archive
+  - id: OstrichAI-VaultNest/python-backend
+  - id: Ostrich-AI/ostrich-remote-node-benchmarking
+
+archived:    # moved to apps/_archive/ 2026-06-10 — explicit N / deprecated in CSV
+  - Ostrich-AI/About
+  - Ostrich-AI/benchmark-binaries          # use flockchain-setup instead
+  - Ostrich-AI/k8s-manifest                # deprecated, marked for deletion
+  - Ostrich-AI/ostrich-ai-helm-charts      # deprecated, marked for deletion
+  - Ostrich-AI/ostrich-backend             # deprecated, marked for deletion
+  - Ostrich-AI/ostrich-gateway             # deprecated, marked for deletion
+  - Ostrich-AI/ostrich-hackathon           # deprecated — ⚠ CSV row anomaly: carries infra description; VERIFY w/ the platform/infra lead before GitHub deletion
+  - Ostrich-AI/ostrich-system-blueprints   # empty repo
+  - OstrichAI-VaultNest/About
+  - OstrichAI-VaultNest/blockchain-backend     # previous phase
+  - OstrichAI-VaultNest/hyperledger-besu       # previous phase
+  - OstrichAI-VaultNest/remote-node            # previous phase
+  - OstrichAI-VaultNest/smart-contracts        # previous phase
+  - OstrichAI-VaultNest/vaultnest-system-blueprints  # docs, unmaintained

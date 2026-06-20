@@ -1,0 +1,30 @@
+# Step 10 verdicts — Ostrich-AI/ostrich-payments, cycle 2 (2026-06-11)
+# Scoped to fix diff 9577e48..769c0c9 (commits e47452b, 769c0c9).
+# RESULT: BOTH LANES PASS → payments repo review stage COMPLETE.
+security:
+  cycle: 2
+  verdict: PASS-WITH-NOTES
+  resolutions:
+    - {finding: "HIGH authz header-absent trust", resolution: fixed, evidence: "guard `payload.user_id and payload.user_id != header_user_id`; None/empty/whitespace/case probes fail-closed; empty body user_id closed by schema min_length=1; expand no-body+no-header preserved; 17/17 tests pass (re-run)"}
+    - {finding: "MED exposure BaseHttpClient INFO", resolution: fixed, evidence: "log_request_details flag gates all 3 INFO lines; NotificationClient opts out; other clients default-unchanged; caplog regression passes"}
+    - {finding: "LOW notification_client INFO user_id", resolution: fixed, evidence: "user_id dropped; idempotency_key-only correlation"}
+  carried_notes:
+    - {severity: med, class: config, note: "Kong X-User-Id strip+inject UNEVIDENCED — app guard only as strong as header provenance; attacker setting body=header=victim wins if Kong forwards client headers. REQUIRE gitops evidence at Gate#2 before CONTRACT enforcement step.", gate: gate2}
+    - {severity: low, class: exposure, note: "BaseHttpClient ERROR-path logs echo downstream response body (client.py:187,211) — notification 422 echoing input could leak user_id at ERROR. → logging-hygiene ticket."}
+reviewer:
+  mode: repo
+  cycle: 2
+  verdict: PASS-WITH-NOTES
+  rerun: {suite: pass, matches_claims: true} # 83P/1S/13F exact; 13 = identical baseline set; feature files 18P
+  claims: {inventory_accurate: true, checkboxes_honest: true, weakened_tests: 0} # removed parametrize case = exact behavior security outlawed; inverse now pinned — strictness increased
+  findings:
+    - {loc: "app/exceptions/payment_exceptions.py:111-113", severity: low, type: style, problem: "403 detail wording inaccurate for header-absent branch", fix: "follow-up ticket w/ contract 502-wording note"}
+  scope: clean # exactly 5 files, all within fix mandate
+repo_review_outcome: PASS # proceed; notes ride to PR + GATE P + Gate#2
+tickets_queued:
+  - "logging-hygiene: BaseHttpClient INFO sink (pre-existing) + ERROR-path response echo + webhook raw-body INFO + processor payload INFO + print(exc)"
+  - "qa baseline: 13 red tests (test/code drift, OneTimeCheckoutSessionParams et al.)"
+  - "wording: 403 detail header-absent branch + contract 502-vs-5xx alignment"
+gate2_preconditions_evidence:
+  - "Kong strips client X-User-Id + injects from JWT on create-intent route — gitops evidence REQUIRED"
+  - "QS2: create-intent confirmed UNCONSUMED by frontend (see frontend slice) — 'unconsumed' branch of precondition satisfied"

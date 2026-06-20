@@ -1,0 +1,79 @@
+# Run metrics (D50) — payment-settled-notification, IMPL→GATE P live run 2026-06-11.
+# RECONSTRUCTED retroactively from orchestrator transcript usage blocks (D50 was
+# promoted AFTER this run); future runs append rows live. tokens = subagent_tokens.
+feature: payment-settled-notification
+rows:
+  # ── wave 1 (background dispatch era — see waste ledger) ──
+  - {n: 1,  agent: executor,  step: 9,    repo: payments,      tokens: 22494,  tool_uses: 4,   duration_ms: 63927,   outcome: blocked}     # bg Bash denied
+  - {n: 2,  agent: executor,  step: 9,    repo: notification,  tokens: 29438,  tool_uses: 12,  duration_ms: 166222,  outcome: blocked}     # bg sandbox cwd=frontend
+  - {n: 3,  agent: executor,  step: 9,    repo: gitops,        tokens: 75644,  tool_uses: 49,  duration_ms: 561742,  outcome: blocked}     # file work SURVIVED; orchestrator finished validate+commit
+  - {n: 4,  agent: executor,  step: 9,    repo: notification,  tokens: 54586,  tool_uses: 26,  duration_ms: 251243,  outcome: blocked, retry-of: 2}  # dev extras + test DB missing (→QR1, P2/P3 rules)
+  - {n: 5,  agent: executor,  step: 9,    repo: payments,      tokens: 185376, tool_uses: 119, duration_ms: 1804779, outcome: done, retry-of: 1}    # impl-done, 7 commits
+  - {n: 6,  agent: reviewer,  step: 10,   repo: payments,      tokens: 14028,  tool_uses: 5,   duration_ms: 43387,   outcome: blocked}     # bg Bash denied
+  - {n: 7,  agent: security,  step: 10.2, repo: payments,      tokens: 82309,  tool_uses: 28,  duration_ms: 329799,  outcome: done, cycle: 1}  # CHANGES-REQUIRED (1 HIGH)
+  - {n: 8,  agent: executor,  step: 9,    repo: gitops,        tokens: 25095,  tool_uses: 6,   duration_ms: 85550,   outcome: blocked, retry-of: 3}  # bg again; remainder done by orchestrator
+  - {n: 9,  agent: spec,      step: D35,  repo: hub,           tokens: 28594,  tool_uses: 10,  duration_ms: 121791,  outcome: done}        # contract mechanics fix 1 (webhook path/header)
+  - {n: 10, agent: doc-review, step: D35, repo: hub,           tokens: 33023,  tool_uses: 11,  duration_ms: 119669,  outcome: done}        # scoped PASS
+  - {n: 11, agent: executor,  step: 9,    repo: notification,  tokens: lost,   tool_uses: 69,  duration_ms: 874158,  outcome: cap-death, retry-of: 4}  # work survived as commits 5d99e43+f7c3ea1
+  - {n: 12, agent: reviewer,  step: 10,   repo: payments,      tokens: 75753,  tool_uses: 41,  duration_ms: 542108,  outcome: done, cycle: 1, retry-of: 6}  # PASS-WITH-NOTES
+  # ── fix cycles + wave 2 ──
+  - {n: 13, agent: executor,  step: 10,   repo: payments,      tokens: 73560,  tool_uses: 45,  duration_ms: 1021165, outcome: done, cycle: 2}  # 3 security fixes TDD
+  - {n: 14, agent: executor,  step: 9,    repo: notification,  tokens: 85519,  tool_uses: 51,  duration_ms: 1435097, outcome: done, retry-of: 11}  # finisher: task 8 + full verify
+  - {n: 15, agent: security,  step: 10.2, repo: payments,      tokens: 28016,  tool_uses: 9,   duration_ms: 178539,  outcome: done, cycle: 2}  # PASS-WITH-NOTES
+  - {n: 16, agent: reviewer,  step: 10,   repo: payments,      tokens: 30029,  tool_uses: 14,  duration_ms: 212317,  outcome: done, cycle: 2}
+  - {n: 17, agent: reviewer,  step: 10,   repo: notification,  tokens: 52664,  tool_uses: 29,  duration_ms: 366223,  outcome: done, cycle: 1}
+  - {n: 18, agent: security,  step: 10.2, repo: notification,  tokens: 37370,  tool_uses: 9,   duration_ms: 201176,  outcome: done, cycle: 1}  # CHANGES-REQUIRED (1 HIGH → QR2)
+  - {n: 19, agent: executor,  step: 9,    repo: frontend,      tokens: 47958,  tool_uses: 24,  duration_ms: 255316,  outcome: done}  # QS2 unconsumed
+  - {n: 20, agent: executor,  step: 9,    repo: model-orchestrator, tokens: 44414, tool_uses: 20, duration_ms: 241503, outcome: done}  # verify-only
+  - {n: 21, agent: executor,  step: 9,    repo: flockchain,    tokens: 49135,  tool_uses: 22,  duration_ms: 324956,  outcome: done}  # verify-only
+  - {n: 22, agent: executor,  step: 10,   repo: notification,  tokens: 58600,  tool_uses: 26,  duration_ms: 359032,  outcome: done, cycle: 2}  # lows fix TDD
+  - {n: 23, agent: executor,  step: 9,    repo: datathon,      tokens: 57331,  tool_uses: 24,  duration_ms: 330893,  outcome: done}  # verify-only → REAL consumer
+  - {n: 24, agent: reviewer,  step: 10,   repo: frontend,      tokens: 39170,  tool_uses: 20,  duration_ms: 282874,  outcome: done, cycle: 1}  # PASS, unconsumed confirmed
+  - {n: 25, agent: reviewer,  step: 10,   repo: model-orchestrator, tokens: 33969, tool_uses: 12, duration_ms: 149533, outcome: done, cycle: 1}
+  - {n: 26, agent: reviewer,  step: 10,   repo: flockchain,    tokens: 43475,  tool_uses: 22,  duration_ms: 322681,  outcome: done, cycle: 1}
+  - {n: 27, agent: security,  step: 10.2, repo: notification,  tokens: 26969,  tool_uses: 10,  duration_ms: 205336,  outcome: done, cycle: 2}
+  - {n: 28, agent: reviewer,  step: 10,   repo: datathon,      tokens: 43539,  tool_uses: 21,  duration_ms: 239835,  outcome: done, cycle: 1}
+  - {n: 29, agent: spec,      step: D35,  repo: hub,           tokens: 41744,  tool_uses: 19,  duration_ms: 132412,  outcome: done}  # contract mechanics fix 2 (template_name/attachments/XSS notes)
+  - {n: 30, agent: reviewer,  step: 10,   repo: gitops,        tokens: 37254,  tool_uses: 24,  duration_ms: 274934,  outcome: done, cycle: 1}  # + Kong header evidence hunt
+  - {n: 31, agent: doc-review, step: D35, repo: hub,           tokens: 38879,  tool_uses: 12,  duration_ms: 171451,  outcome: done}  # scoped PASS
+  # ── system + docs + cleanup + gate ──
+  - {n: 32, agent: reviewer,  step: 10,   repo: system,        tokens: 110041, tool_uses: 43,  duration_ms: 516718,  outcome: done}  # mode=system, found F1
+  - {n: 33, agent: cross-team-notify, step: 10.8, repo: hub,   tokens: 44661,  tool_uses: 28,  duration_ms: 327987,  outcome: done}  # 7 drafts, 0 postable
+  - {n: 34, agent: executor,  step: 10,   repo: payments,      tokens: 33786,  tool_uses: 16,  duration_ms: 235908,  outcome: done, cycle: 3}  # F1 bound fix
+  - {n: 35, agent: doc-sync,  step: 10.5, repo: hub,           tokens: lost,   tool_uses: 42,  duration_ms: 3691882, outcome: cap-death}  # 61 min, ZERO output → P8 rule
+  - {n: 36, agent: reviewer,  step: 10,   repo: payments,      tokens: 17473,  tool_uses: 7,   duration_ms: 125139,  outcome: done, cycle: 3}  # F1 verify PASS
+  - {n: 37, agent: doc-sync,  step: 10.5, repo: hub,           tokens: 60279,  tool_uses: 25,  duration_ms: 439202,  outcome: done, retry-of: 35}  # UPDATES-NEEDED
+  - {n: 38, agent: executor,  step: 10.5, repo: notification,  tokens: 38472,  tool_uses: 13,  duration_ms: 114857,  outcome: done}  # doc-only
+  - {n: 39, agent: executor,  step: 10.5, repo: payments,      tokens: 23053,  tool_uses: 5,   duration_ms: 109027,  outcome: done}  # doc-only
+  - {n: 40, agent: spec,      step: 10.5, repo: hub,           tokens: 38354,  tool_uses: 13,  duration_ms: 119720,  outcome: done}  # SERVICES.md + design R1 + contract drift
+  - {n: 41, agent: cleanup,   step: 10.6, repo: payments,      tokens: 27568,  tool_uses: 18,  duration_ms: 241741,  outcome: done}  # CLEAN
+  - {n: 42, agent: cleanup,   step: 10.6, repo: notification,  tokens: 37700,  tool_uses: 11,  duration_ms: 202249,  outcome: done}  # BLOCK-PUSH → FP ruled
+  - {n: 43, agent: cleanup,   step: 10.6, repo: gitops,        tokens: 16634,  tool_uses: 8,   duration_ms: 89807,   outcome: done}  # CLEAN
+  - {n: 44, agent: cleanup,   step: 10.6, repo: notification,  tokens: 14143,  tool_uses: 7,   duration_ms: 75484,   outcome: done}  # apply .gitleaksignore
+  - {n: 45, agent: learning,  step: 13.6, repo: hub,           tokens: 60170,  tool_uses: 19,  duration_ms: 280080,  outcome: done}  # retro + 8 proposals
+rollup:
+  total: {dispatches: 45, tokens: 1944283, note: "+2 cap-death rows unreported; orchestrator context burn NOT included (see /cost)"}
+  by_agent_type:
+    executor:  {dispatches: 17, tokens: 904461}   # incl. 5 blocked + 1 cap-death(work survived) + fix/doc cycles
+    reviewer:  {dispatches: 12, tokens: 511423}   # incl. 1 blocked; biggest = system 110k
+    security:  {dispatches: 4,  tokens: 174664}
+    spec:      {dispatches: 3,  tokens: 108692}
+    doc-review: {dispatches: 2, tokens: 71902}
+    doc-sync:  {dispatches: 2,  tokens: 60279}    # + 61-min cap-death, tokens lost
+    cleanup:   {dispatches: 4,  tokens: 96045}
+    notify:    {dispatches: 1,  tokens: 44661}
+    learning:  {dispatches: 1,  tokens: 60170}
+  per_repo_cost: # executor+reviewer+security attributed
+    payments: ~588k       # 3 fix cycles — costliest; weak spec baseline (QS1 qa drift) shows up as cost
+    notification: ~395k   # + 2 cap-death/blocked retries
+    gitops: ~155k
+    datathon: ~101k
+    flockchain: ~93k
+    frontend: ~87k
+    model-orchestrator: ~78k
+    hub/system: ~447k     # spec/doc-review/doc-sync/system/notify/cleanup-apply/learning
+  review_cycles: {payments: 3, notification: 2, others: 1}
+  waste_ledger:
+    blocked_dispatches: {rows: [1, 2, 4, 6, 8], tokens: 145641, pct_of_total: "7.5%", cause: "background-dispatch Bash denial + cwd sandbox (→ P1 rule)"}
+    cap_deaths: {rows: [11, 35], wall_clock_lost: "~76 min", note: "row 11 work survived as commits (P-checkpoint pattern); row 35 total loss (→ P8 rule)"}
+    salvaged: {row: 3, note: "gitops file work survived blocked dispatch; orchestrator ran validate+commit"}

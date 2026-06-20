@@ -1,0 +1,29 @@
+# Step 10 mode=system verdict (2026-06-11). Static cross-repo conformance —
+# phase-2 dev-stack e2e DEFERRED (D21 + human-directed stop at GATE P).
+verdict: PASS-WITH-NOTES
+seams:
+  - {seam: "payments payload ↔ notification schema", result: PASS-with-finding, note: "all fields conform; context ≪16KiB cap; F1 bound asymmetry found (below)"}
+  - {seam: "URL chain gitops value + client endpoint ↔ notification mount", result: PASS, note: "path-preserving concat verified; ports/service/base-path all line up"}
+  - {seam: "idempotency across boundary", result: PASS-with-notes, note: "global unique column; all other producers namespace keys; payments raw payment-id = only unnamespaced (low N4, freeze-at-first-row); cross-event dedupe sound"}
+  - {seam: "GET surface ↔ FE", result: PASS, note: "ships dark; zero FE references"}
+  - {seam: "merge_order vs expand/contract", result: PASS, note: "payments-before-gitops failure mode = fail-loud 503 + redelivery recovery; CONTRACT step verified absent"}
+findings:
+  - {id: F1, severity: med, loc: "ostrich-payments payment_request.py user_id", type: correctness,
+     problem: "bound asymmetry: create-intent unbounded vs notification max_length=100 → >100-char user_id in notes ⇒ 422 → 5xx → permanent redelivery loop + nested-tx rollback poisons event bookkeeping. No live trigger (Keycloak UUIDs 36ch); exploit precondition = OPEN Kong header item.",
+     fix: "mirror Field(max_length=100) on create-intent user_id (EXPAND-compatible)", routed: executor-fix}
+  - {id: N4, severity: low, loc: "razorpay_webhook_processor_service.py:476", type: pre-existing,
+     problem: "raw unnamespaced idempotency key (only estate producer without prefix); format freezes at first prod row", fix: "namespace 'payment-settled:{id}' before first prod row — ticket + learnings"}
+e2e_deferred: # phase-2 items — static analysis cannot prove
+  - "Kong custom-jwt-auth strips/injects X-User-Id (plugin source outside estate) — load-bearing for GET scoping + create-intent guard"
+  - "user_id round-trip through real Razorpay (metadata→notes→webhook payload)"
+  - "live reachability payments pod → ostrich-notification:8080 (NetworkPolicy/namespace)"
+  - "migration at head on dev DB before payments traffic"
+  - "30s settle SLA + real Razorpay redelivery behavior on 5xx"
+  - "GET through Kong with real JWT returns only caller's rows"
+gate2_package:
+  breaking_change: "create-intent user_id REQUIRED end-state; EXPAND shipped; CONTRACT verified NOT shipped (separate gated PR). Precondition SATISFIED via 'unconsumed' branch (frontend adversarially confirmed). breaking_approved: null → human."
+  blocker_candidates: ["Kong X-User-Id strip+inject evidence OPEN — REQUIRED before CONTRACT enforcement; next stops: Kong image plugin source + ostrich-user /validate/user"]
+  security_crit_history:
+    - "HIGH notification anonymous in_app create — ACCEPTED-BY-HUMAN QR2 (dev pilot only; pre-prod ticket = condition)"
+    - "HIGH payments header-absent trust — FIXED e47452b, probed cycle 2"
+  recommend_no_pr: [ostrich-frontend, ostrich-model-orchestrator, ostrich-flockchain, ostrich-datathon]
